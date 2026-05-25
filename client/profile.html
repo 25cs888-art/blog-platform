@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Profile — Inkwell</title>
+  <meta name="description" content="View and manage your Inkwell profile and blog posts." />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="container">
+    <div id="page-content">
+      <div class="loading-screen"><div class="spinner spinner-lg"></div><span>Loading profile…</span></div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNavbar('profile');
+    if (!requireAuth()) {}
+
+    const currentUser = getUser();
+
+    async function loadProfile() {
+      try {
+        const [meData, postsData] = await Promise.all([
+          authAPI.me(),
+          postsAPI.getMy()
+        ]);
+        const user  = meData.user;
+        const posts = postsData.posts;
+        renderProfile(user, posts);
+      } catch (err) {
+        document.getElementById('page-content').innerHTML =
+          `<div class="empty-state"><span class="icon">⚠️</span><h3>${err.message}</h3></div>`;
+      }
+    }
+
+    function renderProfile(user, posts) {
+      const totalLikes = posts.reduce((sum, p) => sum + (p.likes?.length || 0), 0);
+      const totalViews = posts.reduce((sum, p) => sum + (p.views || 0), 0);
+
+      document.getElementById('page-content').innerHTML = `
+        <!-- Profile Card -->
+        <div style="padding:3rem 0 0">
+          <div class="profile-card fade-in">
+            ${avatarHtml(user.username, 'avatar-xl')}
+            <h1 class="profile-username">${escapeHtml(user.username)}</h1>
+            <p class="profile-bio">${escapeHtml(user.bio || 'No bio yet.')}</p>
+            <p class="profile-since">Member since ${formatDate(user.createdAt)}</p>
+            <div class="profile-stats">
+              <div>
+                <div class="profile-stat-value">${posts.length}</div>
+                <div class="profile-stat-label">Posts</div>
+              </div>
+              <div>
+                <div class="profile-stat-value">${totalLikes}</div>
+                <div class="profile-stat-label">Likes</div>
+              </div>
+              <div>
+                <div class="profile-stat-value">${totalViews}</div>
+                <div class="profile-stat-label">Views</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Edit Profile -->
+          <div class="card" style="padding:1.5rem;margin-bottom:2rem">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+              <h3 style="font-size:1rem;font-weight:700">Edit Profile</h3>
+              <button class="btn btn-ghost btn-sm" id="toggle-edit-btn">✏️ Edit</button>
+            </div>
+            <div id="edit-profile-form" style="display:none">
+              <div id="profile-alert"></div>
+              <div class="form-group">
+                <label class="form-label">Username</label>
+                <input class="form-control" type="text" id="edit-username" value="${escapeHtml(user.username)}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Bio</label>
+                <textarea class="form-control" id="edit-bio" rows="2" maxlength="200">${escapeHtml(user.bio || '')}</textarea>
+              </div>
+              <div style="display:flex;gap:0.75rem">
+                <button class="btn btn-primary btn-sm" id="save-profile-btn">💾 Save</button>
+                <button class="btn btn-ghost btn-sm" id="cancel-edit-btn">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- My Posts -->
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem">
+            <h2 style="font-size:1.25rem;font-weight:700">My Posts <span style="color:var(--text-muted);font-size:0.9rem">(${posts.length})</span></h2>
+            <a href="/create-post.html" class="btn btn-primary btn-sm">✍️ New Post</a>
+          </div>
+
+          <div id="my-posts-grid" class="grid-3">
+            ${posts.length === 0
+              ? `<div class="empty-state" style="grid-column:1/-1">
+                   <span class="icon">📝</span>
+                   <h3>No posts yet</h3>
+                   <p>Start sharing your ideas with the world!</p>
+                   <a href="/create-post.html" class="btn btn-primary" style="margin-top:1rem">Write Your First Post</a>
+                 </div>`
+              : posts.map(p => myPostCardHtml(p)).join('')}
+          </div>
+        </div>`;
+
+      // Edit profile toggle
+      document.getElementById('toggle-edit-btn').addEventListener('click', () => {
+        const form = document.getElementById('edit-profile-form');
+        const isOpen = form.style.display !== 'none';
+        form.style.display = isOpen ? 'none' : 'block';
+        document.getElementById('toggle-edit-btn').textContent = isOpen ? '✏️ Edit' : '✕ Close';
+      });
+
+      document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+        document.getElementById('edit-profile-form').style.display = 'none';
+        document.getElementById('toggle-edit-btn').textContent = '✏️ Edit';
+      });
+
+      document.getElementById('save-profile-btn').addEventListener('click', saveProfile);
+
+      // Post card delete events
+      document.querySelectorAll('.my-post-delete').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Delete this post permanently?')) return;
+          try {
+            await postsAPI.delete(btn.dataset.id);
+            document.getElementById('post-card-' + btn.dataset.id)?.remove();
+            showToast('Post deleted', 'success');
+          } catch (err) { showToast(err.message, 'error'); }
+        });
+      });
+    }
+
+    function myPostCardHtml(post) {
+      const statusBadge = post.published
+        ? `<span style="padding:0.15rem 0.5rem;background:rgba(52,211,153,0.15);color:#34d399;border:1px solid rgba(52,211,153,0.3);border-radius:4px;font-size:0.7rem;font-weight:600">Published</span>`
+        : `<span style="padding:0.15rem 0.5rem;background:rgba(234,179,8,0.15);color:#eab308;border:1px solid rgba(234,179,8,0.3);border-radius:4px;font-size:0.7rem;font-weight:600">Draft</span>`;
+
+      return `
+        <article class="card post-card fade-in" id="post-card-${post._id}">
+          <a href="/post.html?id=${post._id}">
+            <div class="post-card-cover" style="height:150px">📝</div>
+          </a>
+          <div class="post-card-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem">
+              ${statusBadge}
+              <span style="color:var(--text-muted);font-size:0.75rem">${formatDate(post.createdAt)}</span>
+            </div>
+            <a href="/post.html?id=${post._id}">
+              <h2 class="post-title" style="font-size:1rem">${escapeHtml(post.title)}</h2>
+            </a>
+            <div class="post-stats" style="margin:0.75rem 0">
+              <span class="stat">❤️ ${post.likes?.length||0}</span>
+              <span class="stat">💬 ${post.commentCount||0}</span>
+              <span class="stat">👁 ${post.views||0}</span>
+            </div>
+            <div style="display:flex;gap:0.5rem;margin-top:auto">
+              <a href="/edit-post.html?id=${post._id}" class="btn btn-ghost btn-sm" style="flex:1;justify-content:center">✏️ Edit</a>
+              <button class="btn btn-danger btn-sm my-post-delete" data-id="${post._id}">🗑</button>
+            </div>
+          </div>
+        </article>`;
+    }
+
+    async function saveProfile() {
+      const username  = document.getElementById('edit-username').value.trim();
+      const bio       = document.getElementById('edit-bio').value.trim();
+      const btn       = document.getElementById('save-profile-btn');
+      const alertEl   = document.getElementById('profile-alert');
+      alertEl.innerHTML = '';
+
+      if (!username) { alertEl.innerHTML = `<div class="alert alert-error">Username required</div>`; return; }
+
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner"></div>';
+
+      try {
+        const data = await authAPI.updateProfile({ username, bio });
+        setAuth(getToken(), data.user);
+        showToast('Profile updated! ✅', 'success');
+        setTimeout(() => location.reload(), 800);
+      } catch (err) {
+        alertEl.innerHTML = `<div class="alert alert-error">⚠️ ${err.message}</div>`;
+        btn.disabled = false;
+        btn.innerHTML = '💾 Save';
+      }
+    }
+
+    loadProfile();
+  </script>
+</body>
+</html>

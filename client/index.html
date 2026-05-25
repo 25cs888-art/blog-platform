@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inkwell — A Modern Blogging Platform</title>
+  <meta name="description" content="Inkwell is a premium blogging platform where you can share ideas, stories, and connect with readers worldwide." />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <!-- Hero -->
+  <section class="hero fade-in">
+    <div class="hero-eyebrow">✨ Where ideas come to life</div>
+    <h1 class="hero-title">Your Stories Deserve<br/>a Beautiful Home</h1>
+    <p class="hero-subtitle">Inkwell is a premium blogging platform built for writers, thinkers, and creators who want their words to shine.</p>
+    <div class="hero-actions" id="hero-actions">
+      <a href="/register.html" class="btn btn-primary btn-lg">Start Writing Free</a>
+      <a href="#posts" class="btn btn-ghost btn-lg">Explore Posts ↓</a>
+    </div>
+  </section>
+
+  <!-- Search + Filter -->
+  <div class="container">
+    <div class="search-bar" id="search-bar">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="search-input" placeholder="Search posts, topics, ideas…" autocomplete="off" />
+    </div>
+
+    <!-- Tags filter row -->
+    <div id="tags-row" style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap;margin-bottom:2rem;"></div>
+  </div>
+
+  <!-- Posts Grid -->
+  <section class="section" id="posts">
+    <div class="container">
+      <div id="posts-grid" class="grid-3">
+        <div class="loading-screen" style="grid-column:1/-1">
+          <div class="spinner spinner-lg"></div>
+          <span>Loading posts…</span>
+        </div>
+      </div>
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </section>
+
+  <script src="/js/api.js"></script>
+  <script>
+    let currentPage = 1;
+    let currentSearch = '';
+    let currentTag = '';
+    let searchTimer;
+
+    // ── Init ──────────────────────────────────────────────────────────────
+    renderNavbar('home');
+
+    // Update hero CTA if already logged in
+    const _user = getUser();
+    if (_user) {
+      document.getElementById('hero-actions').innerHTML = `
+        <a href="/create-post.html" class="btn btn-primary btn-lg">✍️ Write a Post</a>
+        <a href="#posts" class="btn btn-ghost btn-lg">Explore Posts ↓</a>`;
+    }
+
+    // ── Load Posts ────────────────────────────────────────────────────────
+    async function loadPosts() {
+      const grid = document.getElementById('posts-grid');
+      grid.innerHTML = `<div class="loading-screen" style="grid-column:1/-1"><div class="spinner spinner-lg"></div><span>Loading posts…</span></div>`;
+
+      try {
+        const data = await postsAPI.getAll({ page: currentPage, limit: 9, search: currentSearch, tag: currentTag });
+        renderPosts(data.posts);
+        renderPagination(data.currentPage, data.totalPages);
+        renderTagsFromPosts(data.posts);
+      } catch (err) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">
+          <span class="icon">⚠️</span><h3>Couldn't load posts</h3><p>${err.message}</p></div>`;
+      }
+    }
+
+    function renderPosts(posts) {
+      const grid = document.getElementById('posts-grid');
+      if (!posts.length) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">
+          <span class="icon">📭</span><h3>No posts found</h3>
+          <p>Be the first to write something amazing!</p>
+          <a href="/create-post.html" class="btn btn-primary" style="margin-top:1rem">✍️ Write a Post</a></div>`;
+        return;
+      }
+      grid.innerHTML = posts.map(postCardHtml).join('');
+
+      // Tag click inside cards → filter
+      grid.querySelectorAll('.tag').forEach(tag => {
+        tag.addEventListener('click', () => {
+          currentTag = tag.textContent.replace('#','').trim();
+          currentPage = 1;
+          highlightActiveTag();
+          loadPosts();
+        });
+      });
+    }
+
+    function renderPagination(page, total) {
+      const el = document.getElementById('pagination');
+      if (total <= 1) { el.innerHTML = ''; return; }
+      let html = `<button class="page-btn" onclick="goPage(${page-1})" ${page===1?'disabled':''}>‹</button>`;
+      for (let i = 1; i <= total; i++) {
+        html += `<button class="page-btn ${i===page?'active':''}" onclick="goPage(${i})">${i}</button>`;
+      }
+      html += `<button class="page-btn" onclick="goPage(${page+1})" ${page===total?'disabled':''}>›</button>`;
+      el.innerHTML = html;
+    }
+
+    function goPage(n) { currentPage = n; loadPosts(); window.scrollTo({top:0,behavior:'smooth'}); }
+
+    // ── Tag Cloud ─────────────────────────────────────────────────────────
+    const popularTags = ['javascript','webdev','react','css','nodejs','tutorial','tips','python','career'];
+    function renderTagsFromPosts() {
+      const row = document.getElementById('tags-row');
+      const allTags = ['all', ...popularTags];
+      row.innerHTML = allTags.map(t =>
+        `<span class="tag ${currentTag===t||(!currentTag&&t==='all')?'tag-active':''}" data-tag="${t==='all'?'':t}">${t==='all'?'🌐 All':'#'+t}</span>`
+      ).join('');
+      row.querySelectorAll('.tag').forEach(el => {
+        el.addEventListener('click', () => {
+          currentTag = el.dataset.tag;
+          currentPage = 1;
+          highlightActiveTag();
+          loadPosts();
+        });
+      });
+    }
+
+    function highlightActiveTag() {
+      document.querySelectorAll('#tags-row .tag').forEach(el => {
+        el.classList.toggle('tag-active', el.dataset.tag === currentTag);
+      });
+    }
+
+    // ── Search ────────────────────────────────────────────────────────────
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        currentSearch = e.target.value.trim();
+        currentPage = 1;
+        loadPosts();
+      }, 450);
+    });
+
+    // ── Styles for active tag ─────────────────────────────────────────────
+    const tagStyle = document.createElement('style');
+    tagStyle.textContent = `.tag-active{background:rgba(124,106,247,0.35)!important;border-color:rgba(124,106,247,0.6)!important;color:#c4b8ff!important;}`;
+    document.head.appendChild(tagStyle);
+
+    // ── Go ────────────────────────────────────────────────────────────────
+    renderTagsFromPosts();
+    loadPosts();
+  </script>
+</body>
+</html>

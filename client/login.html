@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Inkwell</title>
+  <meta name="description" content="Login to your Inkwell account to write and manage your blog posts." />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="auth-container">
+    <div class="auth-card fade-in">
+      <div class="auth-logo">
+        <div style="font-size:2.5rem">✍️</div>
+      </div>
+      <h1 class="auth-title">Welcome back</h1>
+      <p class="auth-subtitle">Sign in to continue your writing journey</p>
+
+      <div id="alert-box"></div>
+
+      <form id="login-form" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="email">Email Address</label>
+          <input class="form-control" type="email" id="email" placeholder="you@example.com" required />
+          <div class="form-error" id="email-error"></div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <div style="position:relative">
+            <input class="form-control" type="password" id="password" placeholder="Enter your password" required style="padding-right:3rem" />
+            <button type="button" id="toggle-pass" style="position:absolute;right:0.75rem;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);font-size:1.1rem;cursor:pointer">👁</button>
+          </div>
+          <div class="form-error" id="pass-error"></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="submit-btn">
+          Sign In
+        </button>
+      </form>
+
+      <div class="auth-divider">or</div>
+
+      <div class="auth-link">
+        Don't have an account? <a href="/register.html">Create one free →</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNavbar();
+
+    // Redirect if already logged in
+    if (isLoggedIn()) redirectTo('/index.html');
+
+    // Toggle password visibility
+    document.getElementById('toggle-pass').addEventListener('click', () => {
+      const inp = document.getElementById('password');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email    = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const btn      = document.getElementById('submit-btn');
+      const alertBox = document.getElementById('alert-box');
+
+      // Clear errors
+      document.getElementById('email-error').textContent = '';
+      document.getElementById('pass-error').textContent = '';
+      alertBox.innerHTML = '';
+
+      // Basic validation
+      let valid = true;
+      if (!email) { document.getElementById('email-error').textContent = 'Email is required'; valid = false; }
+      if (!password) { document.getElementById('pass-error').textContent = 'Password is required'; valid = false; }
+      if (!valid) return;
+
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner"></div> Signing in…';
+
+      try {
+        const data = await authAPI.login({ email, password });
+        setAuth(data.token, data.user);
+        showToast('Welcome back, ' + data.user.username + '! 🎉', 'success');
+        setTimeout(() => redirectTo('/index.html'), 800);
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-error">⚠️ ${err.message}</div>`;
+        btn.disabled = false;
+        btn.innerHTML = 'Sign In';
+      }
+    });
+  </script>
+</body>
+</html>

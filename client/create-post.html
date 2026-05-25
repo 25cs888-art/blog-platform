@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Write a Post — Inkwell</title>
+  <meta name="description" content="Create and publish a new blog post on Inkwell." />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">✍️ Write a New Post</h1>
+        <p class="page-subtitle">Share your ideas with the world</p>
+      </div>
+      <a href="/index.html" class="btn btn-ghost">← Back</a>
+    </div>
+
+    <div style="max-width:800px;margin:0 auto 4rem">
+      <div id="alert-box"></div>
+
+      <form id="post-form" novalidate>
+
+        <!-- Title -->
+        <div class="form-group">
+          <label class="form-label" for="title">Post Title *</label>
+          <input class="form-control" type="text" id="title" placeholder="Give your post a compelling title…" maxlength="200" required />
+          <div class="form-error" id="title-error"></div>
+        </div>
+
+        <!-- Cover Image URL -->
+        <div class="form-group">
+          <label class="form-label" for="cover-image">Cover Image URL <span style="color:var(--text-muted)">(optional)</span></label>
+          <input class="form-control" type="url" id="cover-image" placeholder="https://example.com/image.jpg" />
+          <div id="cover-preview" style="margin-top:0.75rem;display:none">
+            <img id="cover-img-preview" style="width:100%;max-height:200px;object-fit:cover;border-radius:var(--radius-md);border:1px solid var(--glass-border)" />
+          </div>
+        </div>
+
+        <!-- Content Editor -->
+        <div class="form-group">
+          <label class="form-label">Content *</label>
+          <div class="editor-toolbar">
+            <button type="button" class="editor-btn" data-cmd="bold" title="Bold"><b>B</b></button>
+            <button type="button" class="editor-btn" data-cmd="italic" title="Italic"><i>I</i></button>
+            <button type="button" class="editor-btn" data-cmd="underline" title="Underline"><u>U</u></button>
+            <button type="button" class="editor-btn" data-cmd="h2" title="Heading">H2</button>
+            <button type="button" class="editor-btn" data-cmd="h3" title="Sub-heading">H3</button>
+            <button type="button" class="editor-btn" data-cmd="ul" title="Bullet list">• List</button>
+            <button type="button" class="editor-btn" data-cmd="ol" title="Numbered list">1. List</button>
+            <button type="button" class="editor-btn" data-cmd="quote" title="Blockquote">" Quote</button>
+            <button type="button" class="editor-btn" data-cmd="hr" title="Divider">― Divider</button>
+          </div>
+          <textarea class="form-control editor-content" id="content" rows="18"
+            placeholder="Start writing your post here… You can use the toolbar above for formatting." required></textarea>
+          <div class="form-error" id="content-error"></div>
+          <div style="display:flex;justify-content:flex-end;margin-top:0.4rem">
+            <span id="word-count" style="font-size:0.78rem;color:var(--text-muted)">0 words</span>
+          </div>
+        </div>
+
+        <!-- Tags -->
+        <div class="form-group">
+          <label class="form-label" for="tags">Tags <span style="color:var(--text-muted)">(comma-separated, optional)</span></label>
+          <input class="form-control" type="text" id="tags" placeholder="javascript, webdev, tutorial" />
+        </div>
+
+        <!-- Excerpt -->
+        <div class="form-group">
+          <label class="form-label" for="excerpt">Custom Excerpt <span style="color:var(--text-muted)">(optional — auto-generated if blank)</span></label>
+          <textarea class="form-control" id="excerpt" rows="2" maxlength="300" placeholder="A short summary of your post…"></textarea>
+        </div>
+
+        <!-- Publish Toggle -->
+        <div class="form-group" style="display:flex;align-items:center;gap:1rem;padding:1rem;background:var(--bg-card);border:1px solid var(--glass-border);border-radius:var(--radius-md)">
+          <label class="form-label" style="margin:0;flex:1;cursor:pointer" for="published">
+            <div style="font-weight:600;color:var(--text-primary)">Publish immediately</div>
+            <div style="font-size:0.8rem;color:var(--text-muted)">Toggle off to save as draft</div>
+          </label>
+          <div style="position:relative">
+            <input type="checkbox" id="published" checked style="width:44px;height:24px;appearance:none;background:var(--accent);border-radius:12px;cursor:pointer;transition:background 0.2s" />
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div style="display:flex;gap:1rem;margin-top:1.5rem">
+          <button type="submit" class="btn btn-primary btn-lg" id="submit-btn" style="flex:1">
+            🚀 Publish Post
+          </button>
+          <button type="button" class="btn btn-ghost btn-lg" onclick="window.history.back()">Cancel</button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNavbar('write');
+    if (!requireAuth()) {}
+
+    // ── Toolbar ───────────────────────────────────────────────────────────
+    const textarea = document.getElementById('content');
+    document.querySelectorAll('.editor-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cmd = btn.dataset.cmd;
+        const start = textarea.selectionStart;
+        const end   = textarea.selectionEnd;
+        const sel   = textarea.value.substring(start, end);
+        const wrap  = (before, after='') => {
+          textarea.value = textarea.value.substring(0,start) + before + sel + after + textarea.value.substring(end);
+          textarea.focus();
+          textarea.selectionStart = start + before.length;
+          textarea.selectionEnd   = start + before.length + sel.length;
+        };
+        const prefix = (p) => wrap(p);
+        const maps = {
+          bold: () => wrap('**', '**'),
+          italic: () => wrap('_', '_'),
+          underline: () => wrap('<u>', '</u>'),
+          h2: () => prefix('\n## '),
+          h3: () => prefix('\n### '),
+          ul: () => prefix('\n- '),
+          ol: () => prefix('\n1. '),
+          quote: () => prefix('\n> '),
+          hr: () => { textarea.value = textarea.value.substring(0,start) + '\n---\n' + textarea.value.substring(end); }
+        };
+        maps[cmd]?.();
+        updateWordCount();
+      });
+    });
+
+    // Word count
+    function updateWordCount() {
+      const words = textarea.value.trim().split(/\s+/).filter(Boolean).length;
+      document.getElementById('word-count').textContent = `${words} word${words!==1?'s':''}`;
+    }
+    textarea.addEventListener('input', updateWordCount);
+
+    // Cover image preview
+    document.getElementById('cover-image').addEventListener('input', (e) => {
+      const url = e.target.value.trim();
+      const preview = document.getElementById('cover-preview');
+      const img = document.getElementById('cover-img-preview');
+      if (url) { img.src = url; preview.style.display='block'; img.onerror=()=>preview.style.display='none'; }
+      else { preview.style.display='none'; }
+    });
+
+    // Checkbox toggle styling
+    document.getElementById('published').addEventListener('change', function() {
+      this.style.background = this.checked ? 'var(--accent)' : 'var(--text-muted)';
+    });
+
+    // ── Submit ────────────────────────────────────────────────────────────
+    document.getElementById('post-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title      = document.getElementById('title').value.trim();
+      const content    = document.getElementById('content').value.trim();
+      const coverImage = document.getElementById('cover-image').value.trim();
+      const excerpt    = document.getElementById('excerpt').value.trim();
+      const tagsRaw    = document.getElementById('tags').value.trim();
+      const published  = document.getElementById('published').checked;
+      const btn        = document.getElementById('submit-btn');
+      const alertBox   = document.getElementById('alert-box');
+
+      document.getElementById('title-error').textContent   = '';
+      document.getElementById('content-error').textContent = '';
+      alertBox.innerHTML = '';
+
+      let valid = true;
+      if (!title) { document.getElementById('title-error').textContent = 'Title is required'; valid = false; }
+      if (!content) { document.getElementById('content-error').textContent = 'Content is required'; valid = false; }
+      if (!valid) return;
+
+      const tags = tagsRaw ? tagsRaw.split(',').map(t=>t.trim()).filter(Boolean) : [];
+
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner"></div> Publishing…';
+
+      try {
+        const data = await postsAPI.create({ title, content, excerpt, tags, coverImage, published });
+        showToast('Post published! 🎉', 'success');
+        setTimeout(() => redirectTo(`/post.html?id=${data.post._id}`), 800);
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-error">⚠️ ${err.message}</div>`;
+        btn.disabled = false;
+        btn.innerHTML = '🚀 Publish Post';
+      }
+    });
+  </script>
+</body>
+</html>
