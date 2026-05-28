@@ -64,7 +64,7 @@ Blog Platform/
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/YOUR_USERNAME/blog-platform.git
+   git clone https://github.com/25cs888-art/blog-platform.git
    cd blog-platform
    ```
 
